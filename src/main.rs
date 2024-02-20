@@ -2,6 +2,7 @@ pub mod asc;
 pub mod cpu;
 pub mod gfx;
 pub mod ines;
+pub mod input_controller;
 pub mod ppu;
 pub mod ram;
 
@@ -20,11 +21,13 @@ use crate::ines::INes;
 use crate::ppu::Ppu;
 use crate::ram::Ram;
 use asc::Asc;
+use input_controller::InputController;
 
 struct Machine {
     cpu: Cpu,
     ppu: Rc<RefCell<Ppu>>,
     asc: Asc,
+    input_controller: Rc<RefCell<InputController>>,
 }
 
 impl Machine {
@@ -40,6 +43,9 @@ impl Machine {
 
         asc.register_device(0x4014, ppu.clone(), 0xffff); // OAM DMA
 
+        let input_controller = Rc::new(RefCell::new(InputController::new()));
+        asc.register_device_range(0x4016..=0x4017, input_controller.clone(), 0xffff);
+
         let memory = Rc::new(RefCell::new(memory));
         asc.register_device_range(0x4020..=0xffff, memory, 0xffff); // Cartridge space
 
@@ -47,6 +53,7 @@ impl Machine {
             cpu: Cpu::new(),
             ppu,
             asc,
+            input_controller,
         }
     }
 
@@ -117,6 +124,8 @@ impl Machine {
                     Event::Quit { .. } => process::exit(0),
                     _ => {}
                 }
+
+                self.input_controller.borrow_mut().get_input_state(&e);
             }
 
             let elapsed_time = start.elapsed();
