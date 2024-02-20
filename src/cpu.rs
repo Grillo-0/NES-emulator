@@ -113,6 +113,7 @@ enum InstructionKind {
     Isc,
     Dec,
     Dcp,
+    Anc,
 }
 
 #[derive(Debug)]
@@ -1499,6 +1500,22 @@ impl_instr!(
     }
 );
 
+impl_instr!(
+    Anc,
+    |cpu: &mut Cpu, addr: u16, mem: &mut Asc| {
+        And::instr(cpu, addr, mem);
+        cpu.carry_flag = mem.read(addr) & NEGATIVE_MASK != 0;
+        cpu.pc = cpu.pc.wrapping_sub(1);
+    },
+    |addr_mode: AddressingMode| {
+        use AddressingMode::*;
+        match addr_mode {
+            Immediate => 2,
+            _ => unimplemented!(),
+        }
+    }
+);
+
 impl fmt::Display for Cpu {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         write!(f, "stack pointer: {:#02X}\n", self.sp).ok();
@@ -1829,6 +1846,8 @@ impl Cpu {
             0xDB => Dcp::run_with(AddressingMode::AbsoluteY, self, mem),
             0xC3 => Dcp::run_with(AddressingMode::IndirectX, self, mem),
             0xD3 => Dcp::run_with(AddressingMode::IndirectY, self, mem),
+
+            0x0B => Anc::run_with(AddressingMode::Immediate, self, mem),
 
             _ => unimplemented!(
                 "Reached an unknown instruction with opcode {:#X} at address {:#X}\n",
