@@ -1905,9 +1905,12 @@ impl Cpu {
 
     fn inx(&mut self, ram: &mut Asc) -> u16 {
         self.pc += 1;
-        let mut addr: u16 = ram.read(self.pc) as u16;
-        addr = (addr.wrapping_add(self.x as u16) & 0xff) as u16;
-        (ram.read(addr + 1) as u16) << 8 | ram.read(addr.into()) as u16
+        let addr = ram.read(self.pc);
+        let lsb_addr = addr.wrapping_add(self.x);
+        let lsb = ram.read(lsb_addr as u16) as u16;
+        let hsb = ram.read((lsb_addr).wrapping_add(1) as u16) as u16;
+        let res = hsb << 8 | lsb as u16;
+        res
     }
 
     fn iny(&mut self, ram: &mut Asc) -> u16 {
