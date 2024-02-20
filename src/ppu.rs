@@ -60,6 +60,53 @@ enum JobType {
     Output,
 }
 
+#[derive(Debug, Default, Clone, Copy)]
+struct Sprite {
+    x_pos: usize,
+    y_pos: usize,
+    index: usize,
+    pallette: usize,
+    priority: bool,
+    flip_h: bool,
+    flip_v: bool,
+}
+
+#[derive(Debug)]
+struct Aom {
+    sprites: [Sprite; 64],
+}
+
+impl Aom {
+    fn new() -> Aom {
+        Aom {
+            sprites: [Sprite::default(); 64],
+        }
+    }
+}
+
+impl MemoryMapped for Aom {
+    fn write(&mut self, addr: u16, value: u8) {
+        let sprite_index = (addr >> 2) as usize;
+        let sp = &mut self.sprites[sprite_index];
+        match addr & 0x3 {
+            0x0 => sp.y_pos = value as usize,
+            0x1 => sp.index = value as usize,
+            0x2 => {
+                sp.pallette = (value & ((1 << 1) | (1 << 0))) as usize;
+                sp.priority = value & (1 << 5) != 0;
+                sp.flip_h = value & (1 << 6) != 0;
+                sp.flip_v = value & (1 << 7) != 0;
+            }
+            0x3 => sp.x_pos = value as usize,
+            _ => panic!(),
+        }
+    }
+
+    fn read(&mut self, _addr: u16) -> u8 {
+        0
+    }
+}
+
 #[derive(Debug)]
 pub struct Ppu {
     control: u8,
@@ -69,6 +116,7 @@ pub struct Ppu {
     scroll: u8,
     addr: u16,
     oam_dma: u8,
+    should_dma: bool,
 
     nametable_base: u16,
     vram_increment: VramIncrement,
@@ -81,10 +129,11 @@ pub struct Ppu {
     vblank: bool,
 
     memory: Asc,
-    oam: Asc,
+    oam: Aom,
 
     chars_texture: Option<glow::Texture>,
-    char_program: Option<glow::Program>,
+    background_program: Option<glow::Program>,
+    sprite_program: Option<glow::Program>,
 
     first_byte: bool,
 
@@ -105,7 +154,7 @@ impl MemoryMapped for Ppu {
                 self.sprite_table_addr = if self.control & SPRITE_MASK == 0 {
                     0
                 } else {
-                    0x1000
+                    0x100
                 };
                 self.background_table_addr = if self.control & BACKGROUND_MASK == 0 {
                     0
@@ -149,7 +198,10 @@ impl MemoryMapped for Ppu {
                     VramIncrement::Down => 32,
                 }
             }
-            0x4014 => self.oam_dma = value,
+            0x4014 => {
+                self.should_dma = true;
+                self.oam_dma = value
+            }
             _ => panic!("Address {addr:#x} is not registered by the PPU"),
         }
     }
@@ -199,9 +251,7 @@ impl Ppu {
         memory.register_device(0x3f18, pallettes.clone(), 0xf);
         memory.register_device(0x3f1c, pallettes, 0xf);
 
-        let mut oam = Asc::new();
-        let oam_mem = Rc::new(RefCell::new(Ram::new()));
-        oam.register_device_range(0x00..=0xff, oam_mem, 0xff);
+        let oam = Aom::new();
 
         Ppu {
             control: 0,
@@ -211,6 +261,7 @@ impl Ppu {
             scroll: 0,
             addr: 0,
             oam_dma: 0,
+            should_dma: false,
 
             nametable_base: 0,
             vram_increment: VramIncrement::default(),
@@ -226,7 +277,8 @@ impl Ppu {
             oam,
 
             chars_texture: None,
-            char_program: None,
+            background_program: None,
+            sprite_program: None,
 
             first_byte: false,
 
@@ -273,12 +325,16 @@ impl Ppu {
         );
 
         unsafe {
-            let vert_shader = include_str!("../assets/background.vert");
-            let frag_shader = include_str!("../assets/background.frag");
+            let mut vert_shader = include_str!("../assets/background.vert");
+            let mut frag_shader = include_str!("../assets/background.frag");
             background_program = gfx::create_program(gl, &vert_shader, &frag_shader);
+            vert_shader = include_str!("../assets/sprite.vert");
+            frag_shader = include_str!("../assets/sprite.frag");
+            self.sprite_program = Some(gfx::create_program(gl, &vert_shader, &frag_shader));
         }
 
-        (self.chars_texture, self.char_program) = (Some(chars_texture), Some(background_program));
+        self.chars_texture = Some(chars_texture);
+        self.background_program = Some(background_program);
     }
 
     pub fn setup_pallet_tex(&mut self, gl: &glow::Context) {
@@ -299,7 +355,7 @@ impl Ppu {
         ));
     }
 
-    unsafe fn draw_char(
+    unsafe fn draw_char_bg(
         &self,
         gl: &glow::Context,
         index: usize,
@@ -365,7 +421,7 @@ impl Ppu {
         gl.bind_vertex_array(Some(vao));
 
         let pos_loc = gl
-            .get_attrib_location(self.char_program.unwrap(), "pos")
+            .get_attrib_location(self.background_program.unwrap(), "pos")
             .unwrap();
         gl.enable_vertex_attrib_array(pos_loc);
         gl.vertex_attrib_pointer_f32(
@@ -378,7 +434,7 @@ impl Ppu {
         );
 
         let pos_uv = gl
-            .get_attrib_location(self.char_program.unwrap(), "uv_in")
+            .get_attrib_location(self.background_program.unwrap(), "uv_in")
             .unwrap();
         gl.enable_vertex_attrib_array(pos_uv);
         gl.vertex_attrib_pointer_f32(
@@ -396,33 +452,33 @@ impl Ppu {
             elements.len() * core::mem::size_of::<u32>(),
         );
         let ebo = gl.create_buffer().unwrap();
-        gl.use_program(self.char_program);
+        gl.use_program(self.background_program);
 
         gl.active_texture(glow::TEXTURE0);
         gl.bind_texture(glow::TEXTURE_2D, self.chars_texture);
         let mut sampler = gl
-            .get_uniform_location(self.char_program.unwrap(), "chars_sampler")
+            .get_uniform_location(self.background_program.unwrap(), "chars_sampler")
             .unwrap();
         gl.uniform_1_i32(Some(&sampler), 0);
 
         gl.active_texture(glow::TEXTURE1);
         gl.bind_texture(glow::TEXTURE_1D, self.system_pallete_texture);
         sampler = gl
-            .get_uniform_location(self.char_program.unwrap(), "syspallete_sampler")
+            .get_uniform_location(self.background_program.unwrap(), "syspallete_sampler")
             .unwrap();
         gl.uniform_1_i32(Some(&sampler), 1);
 
         gl.active_texture(glow::TEXTURE2);
         gl.bind_texture(glow::TEXTURE_1D, Some(palletes_tex));
         sampler = gl
-            .get_uniform_location(self.char_program.unwrap(), "palletes_sampler")
+            .get_uniform_location(self.background_program.unwrap(), "palletes_sampler")
             .unwrap();
         gl.uniform_1_i32(Some(&sampler), 2);
 
         gl.active_texture(glow::TEXTURE3);
         gl.bind_texture(glow::TEXTURE_2D, Some(atrtable_tex));
         let sampler = gl
-            .get_uniform_location(self.char_program.unwrap(), "atrtable_sampler")
+            .get_uniform_location(self.background_program.unwrap(), "atrtable_sampler")
             .unwrap();
         gl.uniform_1_i32(Some(&sampler), 3);
 
@@ -435,9 +491,153 @@ impl Ppu {
         gl.delete_buffer(ebo);
     }
 
+    unsafe fn draw_char_sp(
+        &self,
+        gl: &glow::Context,
+        index: usize,
+        x: usize,
+        y: usize,
+        flip_h: bool,
+        flip_v: bool,
+        palletes_tex: glow::Texture,
+        palletes_num: usize,
+    ) {
+        let mut quad: Vec<f32> = vec![
+            1.0f32, 1.0f32, 1.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32, 1.0f32,
+        ];
+
+        let mut quad_tex = quad.clone();
+
+        let x: f32 = x as f32 / WINDOW_WIDTH as f32;
+        let y: f32 = y as f32 / WINDOW_HEIGHT as f32;
+
+        quad = quad
+            .iter()
+            .enumerate()
+            .map(|(i, p)| {
+                let mut p = *p;
+                if i % 2 == 0 {
+                    p /= CHARS_WIDTH as f32;
+                    p + x
+                } else {
+                    p /= CHARS_HEIGHT as f32;
+                    p + y
+                }
+            })
+            .collect::<Vec<f32>>()
+            .try_into()
+            .unwrap();
+
+        quad_tex = quad_tex
+            .iter()
+            .enumerate()
+            .map(|(i, p)| {
+                let mut p = *p;
+                if i % 2 == 0 {
+                    if flip_h {
+                        p *= -1.0;
+                        p += 1.0;
+                    }
+                    p
+                } else {
+                    if flip_v {
+                        p *= -1.0;
+                        p += 1.0;
+                    }
+                    p += index as f32;
+                    p / NUM_CHARS as f32
+                }
+            })
+            .collect::<Vec<f32>>()
+            .try_into()
+            .unwrap();
+
+        quad.append(&mut quad_tex);
+
+        let verts = core::slice::from_raw_parts(
+            quad.as_ptr() as *const u8,
+            quad.len() * core::mem::size_of::<f32>(),
+        );
+
+        let vbo = gl.create_buffer().unwrap();
+        gl.bind_buffer(glow::ARRAY_BUFFER, Some(vbo));
+        gl.buffer_data_u8_slice(glow::ARRAY_BUFFER, &verts, glow::STATIC_DRAW);
+
+        let vao = gl.create_vertex_array().unwrap();
+        gl.bind_vertex_array(Some(vao));
+
+        let pos_loc = gl
+            .get_attrib_location(self.background_program.unwrap(), "pos")
+            .unwrap();
+        gl.enable_vertex_attrib_array(pos_loc);
+        gl.vertex_attrib_pointer_f32(
+            pos_loc,
+            2,
+            glow::FLOAT,
+            false,
+            2 * core::mem::size_of::<f32>() as i32,
+            0,
+        );
+
+        let pos_uv = gl
+            .get_attrib_location(self.background_program.unwrap(), "uv_in")
+            .unwrap();
+        gl.enable_vertex_attrib_array(pos_uv);
+        gl.vertex_attrib_pointer_f32(
+            pos_uv,
+            2,
+            glow::FLOAT,
+            false,
+            2 * core::mem::size_of::<f32>() as i32,
+            8 * core::mem::size_of::<f32>() as i32,
+        );
+
+        let elements: [u32; 6] = [0, 1, 3, 1, 2, 3];
+        let elements = core::slice::from_raw_parts(
+            elements.as_ptr() as *const u8,
+            elements.len() * core::mem::size_of::<u32>(),
+        );
+        let ebo = gl.create_buffer().unwrap();
+        gl.use_program(self.sprite_program);
+
+        gl.active_texture(glow::TEXTURE0);
+        gl.bind_texture(glow::TEXTURE_2D, self.chars_texture);
+        let mut sampler = gl
+            .get_uniform_location(self.sprite_program.unwrap(), "chars_sampler")
+            .unwrap();
+        gl.uniform_1_i32(Some(&sampler), 0);
+
+        gl.active_texture(glow::TEXTURE1);
+        gl.bind_texture(glow::TEXTURE_1D, self.system_pallete_texture);
+        sampler = gl
+            .get_uniform_location(self.sprite_program.unwrap(), "syspallete_sampler")
+            .unwrap();
+        gl.uniform_1_i32(Some(&sampler), 1);
+
+        gl.active_texture(glow::TEXTURE2);
+        gl.bind_texture(glow::TEXTURE_1D, Some(palletes_tex));
+        sampler = gl
+            .get_uniform_location(self.sprite_program.unwrap(), "palletes_sampler")
+            .unwrap();
+        gl.uniform_1_i32(Some(&sampler), 2);
+
+        let pallette_offset = gl
+            .get_uniform_location(self.sprite_program.unwrap(), "pallette_offset")
+            .unwrap();
+        gl.uniform_1_f32(Some(&pallette_offset), palletes_num as f32);
+
+        gl.bind_buffer(glow::ELEMENT_ARRAY_BUFFER, Some(ebo));
+        gl.buffer_data_u8_slice(glow::ELEMENT_ARRAY_BUFFER, &elements, glow::STATIC_DRAW);
+        gl.draw_elements(glow::TRIANGLES, 6, glow::UNSIGNED_INT, 0);
+
+        gl.delete_buffer(vbo);
+        gl.delete_vertex_array(vao);
+        gl.delete_buffer(ebo);
+    }
+
     pub fn draw(&mut self, gl: &glow::Context) {
         let mut pallets = vec![];
-        for i in 0x3f00..=0x3f0f {
+        for i in 0x3f00..=0x3f1f {
             if i % 4 == 0 {
                 pallets.push(self.memory.read(0x3f00));
             } else {
@@ -449,7 +649,7 @@ impl Ppu {
             gl,
             glow::TEXTURE_1D,
             glow::R8 as i32,
-            16,
+            16 * 2,
             0,
             glow::RED,
             pallets.as_slice(),
@@ -513,14 +713,26 @@ impl Ppu {
                     + self.background_table_addr as usize;
                 let x = i % CHARS_WIDTH;
                 let y = i / CHARS_WIDTH;
-
-                self.draw_char(
+                self.draw_char_bg(
                     gl,
                     char,
                     (x * CHAR_PIXEL_SIZE) as usize,
                     (y * CHAR_PIXEL_SIZE) as usize,
                     pallets_tex,
                     atrtable_tex,
+                );
+            }
+
+            for sprite in self.oam.sprites.iter() {
+                self.draw_char_sp(
+                    gl,
+                    sprite.index,
+                    sprite.x_pos,
+                    sprite.y_pos,
+                    sprite.flip_h,
+                    sprite.flip_v,
+                    pallets_tex,
+                    sprite.pallette + 4,
                 );
             }
         }
@@ -538,5 +750,16 @@ impl Ppu {
 
     pub fn should_nmi(&self) -> bool {
         self.vblank && self.nmi
+    }
+
+    pub fn try_oam_dma(&mut self, sys_mem: &mut Asc) {
+        if self.should_dma {
+            self.should_dma = false;
+            let addr = (self.oam_dma as u16) << 8;
+            for i in 0x00..=0xff {
+                let value = sys_mem.read(addr + i);
+                self.oam.write(i, value);
+            }
+        }
     }
 }

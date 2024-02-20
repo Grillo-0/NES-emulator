@@ -85,6 +85,8 @@ impl Machine {
                         self.cpu.read_instruction(&mut self.asc);
                     }
 
+                    self.ppu.borrow_mut().try_oam_dma(&mut self.asc);
+
                     if cycles.0.abs_diff(self.cpu.cycles.0) > (PPU_CYCLES_PER_SCANLINE / 3) as usize
                     {
                         break;
