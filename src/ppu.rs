@@ -63,7 +63,6 @@ pub struct Ppu {
     mask: u8,
     status: u8,
     oam_addr: u8,
-    oam_data: u8,
     scroll: u8,
     addr: u16,
     oam_dma: u8,
@@ -79,6 +78,7 @@ pub struct Ppu {
     vblank: bool,
 
     memory: Asc,
+    oam: Asc,
 
     chars_texture: Option<glow::Texture>,
     char_program: Option<glow::Program>,
@@ -124,7 +124,12 @@ impl MemoryMapped for Ppu {
             0x1 => self.mask = value,
             0x2 => (),
             0x3 => self.oam_addr = value,
-            0x4 => self.oam_data = value,
+            0x4 => {
+                if self.vblank == true {
+                    self.oam.write(self.oam_addr as u16, value);
+                    self.oam_addr = self.oam_addr.wrapping_add(1);
+                }
+            }
             0x5 => self.scroll = value,
             0x6 => {
                 if !self.first_byte {
@@ -156,8 +161,8 @@ impl MemoryMapped for Ppu {
                 self.first_byte = false;
                 st
             }
-            0x3 => self.oam_addr,
-            0x4 => self.oam_data,
+            0x3 => 0x0,
+            0x4 => self.oam.read(self.oam_addr as u16),
             0x5 => self.scroll,
             0x6 => self.addr as u8,
             0x7 => {
@@ -191,12 +196,15 @@ impl Ppu {
         memory.register_device(0x3f18, pallettes.clone(), 0xf);
         memory.register_device(0x3f1c, pallettes, 0xf);
 
+        let mut oam = Asc::new();
+        let oam_mem = Rc::new(RefCell::new(Ram::new()));
+        oam.register_device_range(0x00..=0xff, oam_mem, 0xff);
+
         Ppu {
             control: 0,
             mask: 0,
             status: 0,
             oam_addr: 0,
-            oam_data: 0,
             scroll: 0,
             addr: 0,
             oam_dma: 0,
@@ -212,6 +220,8 @@ impl Ppu {
             vblank: false,
 
             memory,
+            oam,
+
             chars_texture: None,
             char_program: None,
 
