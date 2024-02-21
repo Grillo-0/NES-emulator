@@ -249,7 +249,7 @@ impl Ppu {
     }
 
     pub fn precal_chars(&mut self, gl: &glow::Context) {
-        let char_program;
+        let background_program;
 
         let mut chars: Vec<u8> = vec![];
 
@@ -273,12 +273,12 @@ impl Ppu {
         );
 
         unsafe {
-            let vert_shader = include_str!("../assets/char.vert");
-            let frag_shader = include_str!("../assets/char.frag");
-            char_program = gfx::create_program(gl, &vert_shader, &frag_shader);
+            let vert_shader = include_str!("../assets/background.vert");
+            let frag_shader = include_str!("../assets/background.frag");
+            background_program = gfx::create_program(gl, &vert_shader, &frag_shader);
         }
 
-        (self.chars_texture, self.char_program) = (Some(chars_texture), Some(char_program));
+        (self.chars_texture, self.char_program) = (Some(chars_texture), Some(background_program));
     }
 
     pub fn setup_pallet_tex(&mut self, gl: &glow::Context) {
