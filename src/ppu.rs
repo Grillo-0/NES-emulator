@@ -22,6 +22,9 @@ const CHAR_PIXEL_SIZE: u32 = 8;
 const CHARS_WIDTH: u32 = 32;
 const CHARS_HEIGHT: u32 = 30;
 
+const WINDOW_WIDTH: u32 = CHARS_WIDTH * CHAR_PIXEL_SIZE;
+const WINDOW_HEIGHT: u32 = CHARS_HEIGHT * CHAR_PIXEL_SIZE;
+
 const ATRTABLE_SIZE: usize = 8;
 
 #[rustfmt::skip]
@@ -311,8 +314,8 @@ impl Ppu {
 
         let mut quad_tex = quad.clone();
 
-        let x: f32 = x as f32 / CHARS_WIDTH as f32;
-        let y: f32 = y as f32 / CHARS_HEIGHT as f32;
+        let x: f32 = x as f32 / WINDOW_WIDTH as f32;
+        let y: f32 = y as f32 / WINDOW_HEIGHT as f32;
 
         quad = quad
             .iter()
@@ -508,11 +511,14 @@ impl Ppu {
             for i in 0..CHARS_WIDTH * CHARS_HEIGHT {
                 let char = self.memory.read(i as u16 + self.nametable_base) as usize
                     + self.background_table_addr as usize;
+                let x = i % CHARS_WIDTH;
+                let y = i / CHARS_WIDTH;
+
                 self.draw_char(
                     gl,
                     char,
-                    (i % CHARS_WIDTH) as usize,
-                    (i / CHARS_WIDTH) as usize,
+                    (x * CHAR_PIXEL_SIZE) as usize,
+                    (y * CHAR_PIXEL_SIZE) as usize,
                     pallets_tex,
                     atrtable_tex,
                 );
