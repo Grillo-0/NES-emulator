@@ -39,8 +39,8 @@ enum AddressingMode {
     AbsoluteX,
     AbsoluteY,
     Indirect,
-    IndexedIndirect,
-    IndirectIndexed,
+    IndirectX,
+    IndirectY,
 }
 
 #[derive(Debug)]
@@ -113,6 +113,7 @@ enum InstructionKind {
     Isc,
     Dec,
     Dcp,
+    Anc,
 }
 
 #[derive(Debug)]
@@ -148,8 +149,8 @@ macro_rules! impl_instr {
                     AbsoluteX => cpu.abx(mem),
                     AbsoluteY => cpu.aby(mem),
                     Indirect => cpu.ind(mem),
-                    IndirectIndexed => cpu.inx(mem),
-                    IndexedIndirect => cpu.iny(mem),
+                    IndirectX => cpu.inx(mem),
+                    IndirectY => cpu.iny(mem),
                 };
 
                 Self::instr(cpu, addr, mem);
@@ -203,8 +204,8 @@ impl_instr!(
             Absolute => 4,
             AbsoluteX => 4,
             AbsoluteY => 4,
-            IndirectIndexed => 6,
-            IndexedIndirect => 5,
+            IndirectX => 6,
+            IndirectY => 5,
             _ => unimplemented!(),
         }
     }
@@ -275,8 +276,8 @@ impl_instr!(
             ZeroPageY => 4,
             Absolute => 4,
             AbsoluteY => 4,
-            IndexedIndirect => 6,
-            IndirectIndexed => 5,
+            IndirectX => 6,
+            IndirectY => 5,
             _ => unimplemented!(),
         }
     }
@@ -297,8 +298,8 @@ impl_instr!(
             Absolute => 4,
             AbsoluteX => 5,
             AbsoluteY => 5,
-            IndexedIndirect => 6,
-            IndirectIndexed => 6,
+            IndirectX => 6,
+            IndirectY => 6,
             _ => unimplemented!(),
         }
     }
@@ -353,7 +354,7 @@ impl_instr!(
             ZeroPage => 3,
             ZeroPageY => 4,
             Absolute => 4,
-            IndirectIndexed => 6,
+            IndirectX => 6,
             _ => unimplemented!(),
         }
     }
@@ -562,8 +563,8 @@ impl_instr!(
             Absolute => 4,
             AbsoluteX => 4,
             AbsoluteY => 4,
-            IndirectIndexed => 6,
-            IndexedIndirect => 5,
+            IndirectX => 6,
+            IndirectY => 5,
             _ => unimplemented!(),
         }
     }
@@ -589,8 +590,8 @@ impl_instr!(
             Absolute => 4,
             AbsoluteX => 4,
             AbsoluteY => 4,
-            IndexedIndirect => 6,
-            IndirectIndexed => 5,
+            IndirectX => 6,
+            IndirectY => 5,
             _ => unimplemented!(),
         }
     }
@@ -616,8 +617,8 @@ impl_instr!(
             Absolute => 4,
             AbsoluteX => 4,
             AbsoluteY => 4,
-            IndexedIndirect => 6,
-            IndirectIndexed => 5,
+            IndirectX => 6,
+            IndirectY => 5,
             _ => unimplemented!(),
         }
     }
@@ -981,8 +982,8 @@ impl_instr!(
             Absolute => 6,
             AbsoluteX => 7,
             AbsoluteY => 7,
-            IndexedIndirect => 8,
-            IndirectIndexed => 8,
+            IndirectX => 8,
+            IndirectY => 8,
             _ => unimplemented!(),
         }
     }
@@ -1036,8 +1037,8 @@ impl_instr!(
             Absolute => 6,
             AbsoluteX => 7,
             AbsoluteY => 7,
-            IndexedIndirect => 8,
-            IndirectIndexed => 8,
+            IndirectX => 8,
+            IndirectY => 8,
             _ => unimplemented!(),
         }
     }
@@ -1091,8 +1092,8 @@ impl_instr!(
             Absolute => 6,
             AbsoluteX => 7,
             AbsoluteY => 7,
-            IndexedIndirect => 8,
-            IndirectIndexed => 8,
+            IndirectX => 8,
+            IndirectY => 8,
             _ => unimplemented!(),
         }
     }
@@ -1146,8 +1147,8 @@ impl_instr!(
             Absolute => 6,
             AbsoluteX => 7,
             AbsoluteY => 7,
-            IndexedIndirect => 8,
-            IndirectIndexed => 8,
+            IndirectX => 8,
+            IndirectY => 8,
             _ => unimplemented!(),
         }
     }
@@ -1287,8 +1288,8 @@ impl_instr!(
             Absolute => 4,
             AbsoluteX => 4,
             AbsoluteY => 4,
-            IndexedIndirect => 6,
-            IndirectIndexed => 5,
+            IndirectX => 6,
+            IndirectY => 5,
             _ => unimplemented!(),
         }
     }
@@ -1360,8 +1361,8 @@ impl_instr!(
             Absolute => 4,
             AbsoluteX => 4,
             AbsoluteY => 4,
-            IndexedIndirect => 6,
-            IndirectIndexed => 5,
+            IndirectX => 6,
+            IndirectY => 5,
             _ => unimplemented!(),
         }
     }
@@ -1385,8 +1386,8 @@ impl_instr!(
             Absolute => 4,
             AbsoluteX => 4,
             AbsoluteY => 4,
-            IndexedIndirect => 6,
-            IndirectIndexed => 5,
+            IndirectX => 6,
+            IndirectY => 5,
             _ => unimplemented!(),
         }
     }
@@ -1446,8 +1447,8 @@ impl_instr!(
             Absolute => 6,
             AbsoluteX => 7,
             AbsoluteY => 7,
-            IndexedIndirect => 8,
-            IndirectIndexed => 8,
+            IndirectX => 8,
+            IndirectY => 8,
             _ => unimplemented!(),
         }
     }
@@ -1492,8 +1493,24 @@ impl_instr!(
             Absolute => 6,
             AbsoluteX => 7,
             AbsoluteY => 7,
-            IndexedIndirect => 8,
-            IndirectIndexed => 8,
+            IndirectX => 8,
+            IndirectY => 8,
+            _ => unimplemented!(),
+        }
+    }
+);
+
+impl_instr!(
+    Anc,
+    |cpu: &mut Cpu, addr: u16, mem: &mut Asc| {
+        And::instr(cpu, addr, mem);
+        cpu.carry_flag = mem.read(addr) & NEGATIVE_MASK != 0;
+        cpu.pc = cpu.pc.wrapping_sub(1);
+    },
+    |addr_mode: AddressingMode| {
+        use AddressingMode::*;
+        match addr_mode {
+            Immediate => 2,
             _ => unimplemented!(),
         }
     }
@@ -1582,8 +1599,8 @@ impl Cpu {
             0xAD => Lda::run_with(AddressingMode::Absolute, self, mem),
             0xBD => Lda::run_with(AddressingMode::AbsoluteX, self, mem),
             0xB9 => Lda::run_with(AddressingMode::AbsoluteY, self, mem),
-            0xA1 => Lda::run_with(AddressingMode::IndirectIndexed, self, mem),
-            0xB1 => Lda::run_with(AddressingMode::IndexedIndirect, self, mem),
+            0xA1 => Lda::run_with(AddressingMode::IndirectX, self, mem),
+            0xB1 => Lda::run_with(AddressingMode::IndirectY, self, mem),
 
             0xA2 => Ldx::run_with(AddressingMode::Immediate, self, mem),
             0xA6 => Ldx::run_with(AddressingMode::ZeroPage, self, mem),
@@ -1601,16 +1618,16 @@ impl Cpu {
             0xB7 => Lax::run_with(AddressingMode::ZeroPageY, self, mem),
             0xAF => Lax::run_with(AddressingMode::Absolute, self, mem),
             0xBF => Lax::run_with(AddressingMode::AbsoluteY, self, mem),
-            0xA3 => Lax::run_with(AddressingMode::IndirectIndexed, self, mem),
-            0xB3 => Lax::run_with(AddressingMode::IndexedIndirect, self, mem),
+            0xA3 => Lax::run_with(AddressingMode::IndirectX, self, mem),
+            0xB3 => Lax::run_with(AddressingMode::IndirectY, self, mem),
 
             0x85 => Sta::run_with(AddressingMode::ZeroPage, self, mem),
             0x95 => Sta::run_with(AddressingMode::ZeroPageX, self, mem),
             0x8D => Sta::run_with(AddressingMode::Absolute, self, mem),
             0x9D => Sta::run_with(AddressingMode::AbsoluteX, self, mem),
             0x99 => Sta::run_with(AddressingMode::AbsoluteY, self, mem),
-            0x81 => Sta::run_with(AddressingMode::IndirectIndexed, self, mem),
-            0x91 => Sta::run_with(AddressingMode::IndexedIndirect, self, mem),
+            0x81 => Sta::run_with(AddressingMode::IndirectX, self, mem),
+            0x91 => Sta::run_with(AddressingMode::IndirectY, self, mem),
 
             0x86 => Stx::run_with(AddressingMode::ZeroPage, self, mem),
             0x96 => Stx::run_with(AddressingMode::ZeroPageY, self, mem),
@@ -1623,7 +1640,7 @@ impl Cpu {
             0x87 => Sax::run_with(AddressingMode::ZeroPage, self, mem),
             0x97 => Sax::run_with(AddressingMode::ZeroPageY, self, mem),
             0x8F => Sax::run_with(AddressingMode::Absolute, self, mem),
-            0x83 => Sax::run_with(AddressingMode::IndirectIndexed, self, mem),
+            0x83 => Sax::run_with(AddressingMode::IndirectX, self, mem),
 
             0xAA => Tax::run_with(AddressingMode::Implicit, self, mem),
 
@@ -1651,8 +1668,8 @@ impl Cpu {
             0x2D => And::run_with(AddressingMode::Absolute, self, mem),
             0x3D => And::run_with(AddressingMode::AbsoluteX, self, mem),
             0x39 => And::run_with(AddressingMode::AbsoluteY, self, mem),
-            0x21 => And::run_with(AddressingMode::IndirectIndexed, self, mem),
-            0x31 => And::run_with(AddressingMode::IndexedIndirect, self, mem),
+            0x21 => And::run_with(AddressingMode::IndirectX, self, mem),
+            0x31 => And::run_with(AddressingMode::IndirectY, self, mem),
 
             0x49 => Eor::run_with(AddressingMode::Immediate, self, mem),
             0x45 => Eor::run_with(AddressingMode::ZeroPage, self, mem),
@@ -1660,8 +1677,8 @@ impl Cpu {
             0x4D => Eor::run_with(AddressingMode::Absolute, self, mem),
             0x5D => Eor::run_with(AddressingMode::AbsoluteX, self, mem),
             0x59 => Eor::run_with(AddressingMode::AbsoluteY, self, mem),
-            0x41 => Eor::run_with(AddressingMode::IndirectIndexed, self, mem),
-            0x51 => Eor::run_with(AddressingMode::IndexedIndirect, self, mem),
+            0x41 => Eor::run_with(AddressingMode::IndirectX, self, mem),
+            0x51 => Eor::run_with(AddressingMode::IndirectY, self, mem),
 
             0x09 => Ora::run_with(AddressingMode::Immediate, self, mem),
             0x05 => Ora::run_with(AddressingMode::ZeroPage, self, mem),
@@ -1669,8 +1686,8 @@ impl Cpu {
             0x0D => Ora::run_with(AddressingMode::Absolute, self, mem),
             0x1D => Ora::run_with(AddressingMode::AbsoluteX, self, mem),
             0x19 => Ora::run_with(AddressingMode::AbsoluteY, self, mem),
-            0x01 => Ora::run_with(AddressingMode::IndirectIndexed, self, mem),
-            0x11 => Ora::run_with(AddressingMode::IndexedIndirect, self, mem),
+            0x01 => Ora::run_with(AddressingMode::IndirectX, self, mem),
+            0x11 => Ora::run_with(AddressingMode::IndirectY, self, mem),
 
             0x24 => Bit::run_with(AddressingMode::ZeroPage, self, mem),
             0x2C => Bit::run_with(AddressingMode::Absolute, self, mem),
@@ -1708,8 +1725,8 @@ impl Cpu {
             0x0F => Slo::run_with(AddressingMode::Absolute, self, mem),
             0x1F => Slo::run_with(AddressingMode::AbsoluteX, self, mem),
             0x1B => Slo::run_with(AddressingMode::AbsoluteY, self, mem),
-            0x03 => Slo::run_with(AddressingMode::IndirectIndexed, self, mem),
-            0x13 => Slo::run_with(AddressingMode::IndexedIndirect, self, mem),
+            0x03 => Slo::run_with(AddressingMode::IndirectX, self, mem),
+            0x13 => Slo::run_with(AddressingMode::IndirectY, self, mem),
 
             0x4A => Lsr::run_with(AddressingMode::Accumulator, self, mem),
             0x46 => LsrAddr::run_with(AddressingMode::ZeroPage, self, mem),
@@ -1722,8 +1739,8 @@ impl Cpu {
             0x4F => Sre::run_with(AddressingMode::Absolute, self, mem),
             0x5F => Sre::run_with(AddressingMode::AbsoluteX, self, mem),
             0x5B => Sre::run_with(AddressingMode::AbsoluteY, self, mem),
-            0x43 => Sre::run_with(AddressingMode::IndirectIndexed, self, mem),
-            0x53 => Sre::run_with(AddressingMode::IndexedIndirect, self, mem),
+            0x43 => Sre::run_with(AddressingMode::IndirectX, self, mem),
+            0x53 => Sre::run_with(AddressingMode::IndirectY, self, mem),
 
             0x2A => Rol::run_with(AddressingMode::Accumulator, self, mem),
             0x26 => RolAddr::run_with(AddressingMode::ZeroPage, self, mem),
@@ -1736,8 +1753,8 @@ impl Cpu {
             0x2F => Rla::run_with(AddressingMode::Absolute, self, mem),
             0x3F => Rla::run_with(AddressingMode::AbsoluteX, self, mem),
             0x3B => Rla::run_with(AddressingMode::AbsoluteY, self, mem),
-            0x23 => Rla::run_with(AddressingMode::IndirectIndexed, self, mem),
-            0x33 => Rla::run_with(AddressingMode::IndexedIndirect, self, mem),
+            0x23 => Rla::run_with(AddressingMode::IndirectX, self, mem),
+            0x33 => Rla::run_with(AddressingMode::IndirectY, self, mem),
 
             0x6A => Ror::run_with(AddressingMode::Accumulator, self, mem),
             0x66 => RorAddr::run_with(AddressingMode::ZeroPage, self, mem),
@@ -1750,8 +1767,8 @@ impl Cpu {
             0x6F => Rra::run_with(AddressingMode::Absolute, self, mem),
             0x7F => Rra::run_with(AddressingMode::AbsoluteX, self, mem),
             0x7B => Rra::run_with(AddressingMode::AbsoluteY, self, mem),
-            0x63 => Rra::run_with(AddressingMode::IndirectIndexed, self, mem),
-            0x73 => Rra::run_with(AddressingMode::IndexedIndirect, self, mem),
+            0x63 => Rra::run_with(AddressingMode::IndirectX, self, mem),
+            0x73 => Rra::run_with(AddressingMode::IndirectY, self, mem),
 
             0x18 => Clc::run_with(AddressingMode::Implicit, self, mem),
             0x38 => Sec::run_with(AddressingMode::Implicit, self, mem),
@@ -1770,8 +1787,8 @@ impl Cpu {
             0xCD => Cmp::run_with(AddressingMode::Absolute, self, mem),
             0xDD => Cmp::run_with(AddressingMode::AbsoluteX, self, mem),
             0xD9 => Cmp::run_with(AddressingMode::AbsoluteY, self, mem),
-            0xC1 => Cmp::run_with(AddressingMode::IndirectIndexed, self, mem),
-            0xD1 => Cmp::run_with(AddressingMode::IndexedIndirect, self, mem),
+            0xC1 => Cmp::run_with(AddressingMode::IndirectX, self, mem),
+            0xD1 => Cmp::run_with(AddressingMode::IndirectY, self, mem),
 
             0xE0 => Cpx::run_with(AddressingMode::Immediate, self, mem),
             0xE4 => Cpx::run_with(AddressingMode::ZeroPage, self, mem),
@@ -1787,8 +1804,8 @@ impl Cpu {
             0x6D => Adc::run_with(AddressingMode::Absolute, self, mem),
             0x7D => Adc::run_with(AddressingMode::AbsoluteX, self, mem),
             0x79 => Adc::run_with(AddressingMode::AbsoluteY, self, mem),
-            0x61 => Adc::run_with(AddressingMode::IndirectIndexed, self, mem),
-            0x71 => Adc::run_with(AddressingMode::IndexedIndirect, self, mem),
+            0x61 => Adc::run_with(AddressingMode::IndirectX, self, mem),
+            0x71 => Adc::run_with(AddressingMode::IndirectY, self, mem),
 
             0xE9 => Sbc::run_with(AddressingMode::Immediate, self, mem),
             0xEB => Sbc::run_with(AddressingMode::Immediate, self, mem),
@@ -1797,8 +1814,8 @@ impl Cpu {
             0xED => Sbc::run_with(AddressingMode::Absolute, self, mem),
             0xFD => Sbc::run_with(AddressingMode::AbsoluteX, self, mem),
             0xF9 => Sbc::run_with(AddressingMode::AbsoluteY, self, mem),
-            0xE1 => Sbc::run_with(AddressingMode::IndirectIndexed, self, mem),
-            0xF1 => Sbc::run_with(AddressingMode::IndexedIndirect, self, mem),
+            0xE1 => Sbc::run_with(AddressingMode::IndirectX, self, mem),
+            0xF1 => Sbc::run_with(AddressingMode::IndirectY, self, mem),
 
             0x00 => Brk::run_with(AddressingMode::Implicit, self, mem),
 
@@ -1814,8 +1831,8 @@ impl Cpu {
             0xEF => Isc::run_with(AddressingMode::Absolute, self, mem),
             0xFF => Isc::run_with(AddressingMode::AbsoluteX, self, mem),
             0xFB => Isc::run_with(AddressingMode::AbsoluteY, self, mem),
-            0xE3 => Isc::run_with(AddressingMode::IndirectIndexed, self, mem),
-            0xF3 => Isc::run_with(AddressingMode::IndexedIndirect, self, mem),
+            0xE3 => Isc::run_with(AddressingMode::IndirectX, self, mem),
+            0xF3 => Isc::run_with(AddressingMode::IndirectY, self, mem),
 
             0xC6 => Dec::run_with(AddressingMode::ZeroPage, self, mem),
             0xD6 => Dec::run_with(AddressingMode::ZeroPageX, self, mem),
@@ -1827,8 +1844,10 @@ impl Cpu {
             0xCF => Dcp::run_with(AddressingMode::Absolute, self, mem),
             0xDF => Dcp::run_with(AddressingMode::AbsoluteX, self, mem),
             0xDB => Dcp::run_with(AddressingMode::AbsoluteY, self, mem),
-            0xC3 => Dcp::run_with(AddressingMode::IndirectIndexed, self, mem),
-            0xD3 => Dcp::run_with(AddressingMode::IndexedIndirect, self, mem),
+            0xC3 => Dcp::run_with(AddressingMode::IndirectX, self, mem),
+            0xD3 => Dcp::run_with(AddressingMode::IndirectY, self, mem),
+
+            0x0B => Anc::run_with(AddressingMode::Immediate, self, mem),
 
             _ => unimplemented!(
                 "Reached an unknown instruction with opcode {:#X} at address {:#X}\n",
@@ -1886,16 +1905,22 @@ impl Cpu {
 
     fn inx(&mut self, ram: &mut Asc) -> u16 {
         self.pc += 1;
-        let mut addr: u16 = ram.read(self.pc) as u16;
-        addr = (addr.wrapping_add(self.x as u16) & 0xff) as u16;
-        (ram.read(addr + 1) as u16) << 8 | ram.read(addr.into()) as u16
+        let addr = ram.read(self.pc);
+        let lsb_addr = addr.wrapping_add(self.x);
+        let lsb = ram.read(lsb_addr as u16) as u16;
+        let hsb = ram.read((lsb_addr).wrapping_add(1) as u16) as u16;
+        let res = hsb << 8 | lsb as u16;
+        res
     }
 
     fn iny(&mut self, ram: &mut Asc) -> u16 {
         self.pc += 1;
-        let addr: u16 = ram.read(self.pc) as u16;
-        let addr = (ram.read(addr.wrapping_add(1)) as u16) << 8 | ram.read(addr) as u16;
-        addr.wrapping_add(self.y as u16)
+        let addr = ram.read(self.pc);
+        let lsb = ram.read(addr as u16) as u16;
+        let hsb = ram.read((addr).wrapping_add(1) as u16) as u16;
+        let mut res = hsb << 8 | lsb as u16;
+        res = res.wrapping_add(self.y as u16);
+        res
     }
 
     fn ind(&mut self, ram: &mut Asc) -> u16 {

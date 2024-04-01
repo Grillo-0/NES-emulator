@@ -2,6 +2,7 @@ pub mod asc;
 pub mod cpu;
 pub mod gfx;
 pub mod ines;
+pub mod input_controller;
 pub mod ppu;
 pub mod ram;
 
@@ -20,30 +21,39 @@ use crate::ines::INes;
 use crate::ppu::Ppu;
 use crate::ram::Ram;
 use asc::Asc;
+use input_controller::InputController;
 
 struct Machine {
     cpu: Cpu,
     ppu: Rc<RefCell<Ppu>>,
     asc: Asc,
+    input_controller: Rc<RefCell<InputController>>,
 }
 
 impl Machine {
     fn new(memory: Ram, ppu_memory: Ram) -> Machine {
-        let memory = Rc::new(RefCell::new(memory));
         let ppu = Rc::new(RefCell::new(Ppu::new(ppu_memory)));
 
         let mut asc = Asc::new();
-        // TODO: Handle memory mirroring
         // Based on https://www.nesdev.org/wiki/CPU_memory_map
-        asc.register_device_range(0x0000..=0x07ff, memory.clone()); // Internal RAM
-        asc.register_device_range(0x2000..=0x2007, ppu.clone()); // PPU registers
-        asc.register_device(0x4014, ppu.clone()); // OAM DMA
-        asc.register_device_range(0x4020..=0xffff, memory); // Cartridge space
+        let internal_ram = Rc::new(RefCell::new(Ram::new()));
+        asc.register_device_range(0x0000..=0x1fff, internal_ram.clone(), 0x7ff);
+
+        asc.register_device_range(0x2000..=0x3fff, ppu.clone(), 0x7);
+
+        asc.register_device(0x4014, ppu.clone(), 0xffff); // OAM DMA
+
+        let input_controller = Rc::new(RefCell::new(InputController::new()));
+        asc.register_device_range(0x4016..=0x4017, input_controller.clone(), 0xffff);
+
+        let memory = Rc::new(RefCell::new(memory));
+        asc.register_device_range(0x4020..=0xffff, memory, 0xffff); // Cartridge space
 
         Machine {
             cpu: Cpu::new(),
             ppu,
             asc,
+            input_controller,
         }
     }
 
@@ -74,6 +84,8 @@ impl Machine {
                     if tick % 3 == 0 {
                         self.cpu.read_instruction(&mut self.asc);
                     }
+
+                    self.ppu.borrow_mut().try_oam_dma(&mut self.asc);
 
                     if cycles.0.abs_diff(self.cpu.cycles.0) > (PPU_CYCLES_PER_SCANLINE / 3) as usize
                     {
@@ -114,6 +126,8 @@ impl Machine {
                     Event::Quit { .. } => process::exit(0),
                     _ => {}
                 }
+
+                self.input_controller.borrow_mut().get_input_state(&e);
             }
 
             let elapsed_time = start.elapsed();
